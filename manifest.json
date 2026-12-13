@@ -1,7 +1,7 @@
 {
   "id": "navahang",
   "name": "Navahang",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "api": 1,
   "description": "Finds Persian songs on navahang.com with the site's own search and downloads the 320 kbps MP3. Made for music that Soulseek, torrents and YouTube do not carry well. In Manual Search you can also paste a navahang.com song link.",
   "repository": "https://github.com/Hesamsamani/aurral-navahang",
@@ -19,6 +19,7 @@
   "events": [],
   "priority": 18,
   "downloadSource": {
+    "upgrades": true,
     "input": {
       "label": "navahang.com song link",
       "placeholder": "https://www.navahang.com/mp3/..."

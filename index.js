@@ -53,6 +53,15 @@ function contained(a, b) {
   return m.a && m.b ? m.hit / m.a : 0;
 }
 
+// Aurral's quality tiers, best first. An upgrade is only worth offering when the file the user has ranks below what this site gives.
+const TIERS = ["flac-hires", "flac-standard", "mp3-320", "m4a-320", "mp3-256", "m4a-256", "mp3-192", "m4a-192", "mp3-128", "m4a-128"];
+const offeredTier = (settings) => (settings?.lowQualityOnly === true ? "mp3-192" : "mp3-320");
+function worthUpgrading(currentTier, settings) {
+  if (!currentTier) return true;                      // Aurral does not know the current quality; it still checks every file it gets
+  const have = TIERS.indexOf(currentTier);
+  return have === -1 || have > TIERS.indexOf(offeredTier(settings));
+}
+
 async function api(q) {
   const r = await fetch(`${BASE}/main-search.php?q=${encodeURIComponent(q)}`, {
     headers: { ...HEADERS, Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
@@ -63,7 +72,7 @@ async function api(q) {
   return Array.isArray(body.MP3) ? body.MP3 : [];
 }
 
-function toResult(item, score) {
+function toResult(item, score, settings) {
   const url = text(item.url).startsWith("/") ? BASE + item.url : text(item.url);
   if (!/^https:\/\/www\.navahang\.com\/mp3\//.test(url)) return null;
   return {
@@ -71,12 +80,12 @@ function toResult(item, score) {
     title: text(item.song_name) || text(item.title),
     artist: text(item.artist_name) || "Unknown",
     format: "mp3",
-    bitrate: 320,
+    bitrate: settings?.lowQualityOnly === true ? 192 : 320,
     data: { url, title: text(item.song_name), artist: text(item.artist_name), score },
   };
 }
 
-async function searchSongs(track) {
+async function searchSongs(track, settings) {
   const artist = text(track?.artist), title = text(track?.title);
   if (!title) return [];
   const clean = title.replace(/\s*[\(\[][^)\]]*[\)\]]/g, "").trim() || title;   // "(feat. X)", "(Remastered)"
@@ -96,7 +105,7 @@ async function searchSongs(track) {
     }
     if (seen.size >= 3) break;                          // good enough: do not keep asking the site
   }
-  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, 10).map(({ it, score }) => toResult(it, score)).filter(Boolean);
+  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, 10).map(({ it, score }) => toResult(it, score, settings)).filter(Boolean);
 }
 
 async function fromLink(link) {
@@ -139,10 +148,13 @@ export default {
   },
 
   downloadSource: {
-    async search({ track, input }) {
+    async search({ settings, track, input, upgrade }) {
       const link = text(input);
-      if (link) return fromLink(link);
-      return searchSongs(track);
+      // A link meant for another source (YouTube, SoundCloud ...) is simply not ours: answer "nothing", do not raise an error.
+      if (link) return /^https?:\/\/(www\.)?navahang\.com\/mp3\//i.test(link) ? fromLink(link) : [];
+      // "Quality upgrade" and "cutoff unmet" searches: only offer a file when it is better than the one the user has.
+      if (upgrade && !worthUpgrading(upgrade.currentTier, settings)) return [];
+      return searchSongs(track, settings);
     },
 
     async download({ settings, result, directory }) {
