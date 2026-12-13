@@ -31,16 +31,26 @@ function lev(a, b) {
 // Persian names are written in Latin letters in many ways (Mikham, Mikhaam), so words that differ by a letter or two count as the same.
 const close = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.75);
 
-function overlap(a, b) {
+// How many words of `a` are found in `b`, and how many words each side has.
+function match(a, b) {
   const A = [...tokens(a)], B = [...tokens(b)];
-  if (!A.length || !B.length) return 0;
   const used = new Set();
   let hit = 0;
   for (const t of A) {
     const j = B.findIndex((u, i) => !used.has(i) && close(t, u));
     if (j >= 0) { used.add(j); hit++; }
   }
-  return hit / Math.max(A.length, B.length);
+  return { hit, a: A.length, b: B.length };
+}
+// Same words on both sides (used for song names).
+function overlap(a, b) {
+  const m = match(a, b);
+  return m.a && m.b ? m.hit / Math.max(m.a, m.b) : 0;
+}
+// All the asked-for words are inside the other text. A credit like "Hichkas & Reza Pishro" matches "Hichkas".
+function contained(a, b) {
+  const m = match(a, b);
+  return m.a && m.b ? m.hit / m.a : 0;
 }
 
 async function api(q) {
@@ -76,7 +86,8 @@ async function searchSongs(track) {
     const items = await api(q);
     for (const it of items) {
       const tScore = Math.max(overlap(title, it.song_name), overlap(clean, it.song_name));
-      const aScore = artist ? overlap(artist, it.artist_name) : 0.5;
+      // collaborations: the site credits "Hichkas & Reza Pishro", Aurral asks for "Hichkas"; an exact credit still ranks higher
+      const aScore = artist ? Math.max(overlap(artist, it.artist_name), 0.9 * contained(artist, it.artist_name)) : 0.5;
       const score = 0.65 * tScore + 0.35 * aScore;
       if (tScore < 0.6) continue;                      // the song name has to match ...
       if (artist && aScore < 0.6) continue;            // ... and so does the artist, when Aurral gives one
